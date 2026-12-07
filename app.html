@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Post a video — tavascript Publisher</title>
+<link rel="stylesheet" href="style.css">
+<style>
+main{max-width:760px}
+.card{background:#141824;border:1px solid #222836;border-radius:14px;padding:20px;margin-top:20px}
+.row{display:flex;gap:12px;align-items:center}
+.avatar{width:44px;height:44px;border-radius:50%;background:#222836;object-fit:cover}
+label.f{display:block;font-weight:600;margin:18px 0 6px}
+textarea,select{width:100%;background:#0b0d12;color:var(--fg);border:1px solid #2a3142;border-radius:8px;padding:10px;font:inherit}
+select:invalid{color:var(--mut)}
+video{width:100%;max-height:420px;border-radius:10px;background:#000;margin-top:10px}
+.chk{display:flex;gap:10px;align-items:center;margin:6px 0}.chk.off{opacity:.45}
+.hint{font-size:13px;color:var(--mut)}
+.err{color:#fe6b6b;font-weight:600}.ok{color:#4ade80;font-weight:700}
+.btn{background:var(--acc);color:#111;border:0;border-radius:10px;padding:12px 22px;font-weight:800;font-size:16px;cursor:pointer}
+.btn[disabled]{opacity:.4;cursor:not-allowed}.ghost{background:none;border:1px solid #2a3142;color:var(--fg);border-radius:8px;padding:6px 12px;cursor:pointer}
+.switch{display:flex;justify-content:space-between;align-items:center}
+.sub{margin:8px 0 0 28px}
+.bar{height:8px;background:#222836;border-radius:6px;overflow:hidden;margin-top:10px}.bar>i{display:block;height:100%;width:0;background:var(--acc)}
+.decl{font-size:14px;color:var(--mut);margin-top:16px}
+.hidden{display:none}
+</style>
+</head><body><main>
+<a href="index.html">&larr; tavascript Publisher</a>
+<h1>Post a video to TikTok</h1>
+<p class="mut">Pick a video from your device, choose who can see it and post it to your TikTok account.</p>
+
+<div class="card" id="signin">
+  <p>Sign in with your TikTok account to start. tavascript Publisher only asks for your basic profile (to show who you are posting as) and permission to post the videos you choose.</p>
+  <button class="btn" id="login">Continue with TikTok</button>
+  <p class="err" id="loginErr"></p>
+</div>
+
+<div id="app" class="hidden">
+  <div class="card row" id="who">
+    <img class="avatar" id="avatar" alt="">
+    <div style="flex:1"><div class="hint">Posting to</div><div><b id="nick"></b> <span class="mut" id="uname"></span></div></div>
+    <button class="ghost" id="logout">Sign out</button>
+  </div>
+  <p class="err" id="blocked"></p>
+
+  <div class="card" id="form">
+    <label class="f" for="file">Video</label>
+    <input type="file" id="file" accept="video/mp4,video/quicktime,video/webm">
+    <div class="hint" id="fileInfo"></div>
+    <video id="preview" class="hidden" controls playsinline></video>
+
+    <label class="f" for="title">Title</label>
+    <textarea id="title" rows="3" maxlength="2200" placeholder="Write a title, #hashtags and @mentions"></textarea>
+    <div class="hint"><span id="count">0</span>/2200</div>
+
+    <label class="f" for="privacy">Who can view this video</label>
+    <select id="privacy" required><option value="" disabled selected>Select who can view this video</option></select>
+
+    <label class="f">Allow users to</label>
+    <div class="chk" id="cComment"><input type="checkbox" id="comment"><label for="comment">Comment</label></div>
+    <div class="chk" id="cDuet"><input type="checkbox" id="duet"><label for="duet">Duet</label></div>
+    <div class="chk" id="cStitch"><input type="checkbox" id="stitch"><label for="stitch">Stitch</label></div>
+    <div class="hint" id="interHint"></div>
+
+    <div class="switch" style="margin-top:22px">
+      <label class="f" for="commercial" style="margin:0" title="You need to indicate if your content promotes yourself, a third party, or both.">Disclose video content</label>
+      <input type="checkbox" id="commercial">
+    </div>
+    <div class="hint">Turn on to disclose that this video promotes goods or services in exchange for something of value. Your video could promote yourself, a third party, or both.</div>
+    <div id="commercialBox" class="hidden">
+      <div class="chk sub"><input type="checkbox" id="yourBrand"><label for="yourBrand"><b>Your brand</b> <span class="hint">You are promoting yourself or your own business. This video will be classified as Brand Organic.</span></label></div>
+      <div class="chk sub"><input type="checkbox" id="branded"><label for="branded"><b>Branded content</b> <span class="hint">You are promoting another brand or a third party. This video will be classified as Branded Content.</span></label></div>
+      <p class="hint" id="labelNote"></p>
+      <p class="err" id="commercialErr"></p>
+    </div>
+
+    <p class="decl" id="decl"></p>
+    <button class="btn" id="post" disabled>Post</button>
+    <p class="hint" id="why"></p>
+  </div>
+
+  <div class="card hidden" id="progress">
+    <div id="stage"></div>
+    <div class="bar"><i id="barFill"></i></div>
+    <p class="hint" id="processing"></p>
+    <button class="ghost hidden" id="another">Post another video</button>
+  </div>
+</div>
+
+<footer><a href="privacy.html">Privacy Policy</a> · <a href="terms.html">Terms of Service</a> · <a href="index.html">About</a></footer>
+</main>
+<script src="config.js"></script>
+<script>
+const API = window.TP_API, $ = id => document.getElementById(id);
+const MUC = '<a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank" rel="noopener">Music Usage Confirmation</a>';
+const BCP = '<a href="https://www.tiktok.com/legal/page/global/bc-policy/en" target="_blank" rel="noopener">Branded Content Policy</a>';
+const LABELS = {PUBLIC_TO_EVERYONE: "Everyone", MUTUAL_FOLLOW_FRIENDS: "Friends", FOLLOWER_OF_CREATOR: "Followers", SELF_ONLY: "Only me"};
+const BLOCK = {spam_risk_too_many_posts: "You have reached today's posting limit on TikTok. Please try again later.",
+  spam_risk_user_banned_from_posting: "TikTok does not allow this account to post right now. Please try again later.",
+  reached_active_user_cap: "Too many creators are posting through tavascript Publisher today. Please try again later."};
+let session = sessionStorage.getItem("tp_session"), creator = null, file = null, duration = 0;
+
+async function call(path, body, extra = {}) {
+  const r = await fetch(API + path, {method: extra.method || "POST", body: body instanceof ArrayBuffer ? body : JSON.stringify(body || {}),
+    headers: {"Authorization": "Session " + session, "Content-Type": body instanceof ArrayBuffer ? "application/octet-stream" : "application/json", ...(extra.headers || {})}});
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401) { signOut(false); throw new Error("Your sign-in has expired. Please continue with TikTok again."); }
+  return j;
+}
+const ttErr = j => j && j.error && j.error.code && j.error.code !== "ok" ? j.error : (j && typeof j.error === "string" ? {code: "error", message: j.error} : null);
+
+// ---- sign in
+$("login").onclick = async () => {
+  try {
+    const c = await fetch(API + "/config").then(r => r.json());
+    const st = crypto.getRandomValues(new Uint32Array(4)).join("-");
+    sessionStorage.setItem("tp_state", st);
+    location.href = "https://www.tiktok.com/v2/auth/authorize/?" + new URLSearchParams({client_key: c.client_key,
+      scope: c.scope, response_type: "code", redirect_uri: c.redirect_uri, state: st});
+  } catch (e) { $("loginErr").textContent = "Could not reach the server. Please try again."; }
+};
+async function finishLogin() {
+  const q = new URLSearchParams(location.search);
+  if (!q.get("code") && !q.get("error")) return;
+  history.replaceState(null, "", location.pathname);
+  if (q.get("error")) { $("loginErr").textContent = "TikTok sign-in was not completed: " + (q.get("error_description") || q.get("error")); return; }
+  if (q.get("state") !== sessionStorage.getItem("tp_state")) { $("loginErr").textContent = "Sign-in check failed. Please try again."; return; }
+  sessionStorage.removeItem("tp_state");
+  const j = await fetch(API + "/token", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({code: q.get("code")})}).then(r => r.json());
+  if (!j.session) { $("loginErr").textContent = "Sign-in failed: " + (j.error || "unknown error"); return; }
+  session = j.session; sessionStorage.setItem("tp_session", session);
+}
+function signOut(revoke = true) {
+  if (revoke && session) fetch(API + "/logout", {method: "POST", headers: {"Authorization": "Session " + session}}).catch(() => {});
+  sessionStorage.removeItem("tp_session"); session = null;
+  $("app").classList.add("hidden"); $("signin").classList.remove("hidden");
+}
+$("logout").onclick = () => signOut(true);
+
+// ---- creator info (fetched fresh every time the posting page is shown)
+async function loadCreator() {
+  const j = await call("/creator_info");
+  const e = ttErr(j);
+  if (e) {
+    $("blocked").textContent = BLOCK[e.code] || ("TikTok: " + (e.message || e.code));
+    $("form").classList.add("hidden"); return false;
+  }
+  creator = j.data;
+  $("avatar").src = creator.creator_avatar_url || ""; $("nick").textContent = creator.creator_nickname || "";
+  $("uname").textContent = creator.creator_username ? "@" + creator.creator_username : "";
+  const sel = $("privacy"), keep = sel.value; sel.length = 1; sel.value = "";  // keep the user's choice if still allowed
+  for (const p of creator.privacy_level_options || []) { const o = new Option(LABELS[p] || p, p); sel.add(o); }
+  if ((creator.privacy_level_options || []).includes(keep)) sel.value = keep;
+  const dis = [];
+  for (const [k, box, cb] of [["comment_disabled", "cComment", "comment"], ["duet_disabled", "cDuet", "duet"], ["stitch_disabled", "cStitch", "stitch"]]) {
+    const off = !!creator[k]; if (off) $(cb).checked = false; $(cb).disabled = off; $(box).classList.toggle("off", off);
+    if (off) dis.push($(cb).nextElementSibling.textContent);
+  }
+  $("interHint").textContent = dis.length ? dis.join(", ") + " turned off in your TikTok privacy settings." : "";
+  $("form").classList.remove("hidden"); $("blocked").textContent = "";
+  return true;
+}
+
+// ---- form
+$("file").onchange = () => {
+  file = $("file").files[0] || null; duration = 0; $("fileInfo").textContent = "";
+  const v = $("preview");
+  if (!file) { v.classList.add("hidden"); update(); return; }
+  v.src = URL.createObjectURL(file); v.classList.remove("hidden");
+  v.onerror = () => {  // this browser can't play the format: no preview, TikTok checks the length itself
+    duration = -1; v.classList.add("hidden");
+    $("fileInfo").textContent = `${(file.size / 1048576).toFixed(1)} MB · preview not available in this browser`; update();
+  };
+  v.onloadedmetadata = () => {
+    duration = v.duration;
+    const max = creator && creator.max_video_post_duration_sec;
+    $("fileInfo").textContent = `${(file.size / 1048576).toFixed(1)} MB · ${Math.round(duration)} s` +
+      (max && duration > max ? ` — too long: your account can post videos up to ${max} s.` : "");
+    update();
+  };
+};
+$("title").oninput = () => { $("count").textContent = $("title").value.length; };
+for (const id of ["privacy", "commercial", "yourBrand", "branded"]) $(id).onchange = update;
+function update() {
+  const com = $("commercial").checked, yb = $("yourBrand").checked, bc = $("branded").checked;
+  if (!com) { $("yourBrand").checked = $("branded").checked = false; }
+  $("commercialBox").classList.toggle("hidden", !com);
+  const priv = $("privacy");
+  for (const o of priv.options) if (o.value === "SELF_ONLY") {
+    o.disabled = com && bc; o.title = o.disabled ? "Branded content visibility cannot be set to private." : "";
+  }
+  if (com && bc && priv.value === "SELF_ONLY") { priv.value = ""; $("commercialErr").textContent = "Branded content visibility cannot be set to private. Please choose who can view this video again."; }
+  else $("commercialErr").textContent = "";
+  $("labelNote").textContent = !com ? "" : bc ? "Your video will be labeled as 'Paid partnership'." : yb ? "Your video will be labeled as 'Promotional content'." : "You need to indicate if your content promotes yourself, a third party, or both.";
+  $("decl").innerHTML = com && bc ? `By posting, you agree to TikTok's ${BCP} and ${MUC}.` : `By posting, you agree to TikTok's ${MUC}.`;
+  const max = creator && creator.max_video_post_duration_sec;
+  const why = !file ? "Choose a video." : !duration ? "Reading the video…" : (max && duration > 0 && duration > max) ? "This video is longer than your account allows." :
+    !priv.value ? "Choose who can view this video." : (com && !yb && !bc) ? "Choose Your brand, Branded content, or both." : "";
+  $("post").disabled = !!why; $("why").textContent = why;
+  $("post").title = (com && !yb && !bc) ? "You need to indicate if your content promotes yourself, a third party, or both." : "";
+}
+
+// ---- post (only after the user presses Post)
+$("post").onclick = async () => {
+  $("post").disabled = true; $("progress").classList.remove("hidden"); $("another").classList.add("hidden");
+  const stage = t => $("stage").textContent = t, bar = p => $("barFill").style.width = p + "%";
+  try {
+    if (!(await loadCreator())) throw new Error($("blocked").textContent);
+    update(); if ($("post").disabled) throw new Error("Your TikTok settings changed: " + $("why").textContent);
+    const size = file.size, CH = 10 * 1048576;
+    const chunk = size <= CH ? size : CH, count = size <= CH ? 1 : Math.floor(size / CH);
+    stage("Preparing upload…"); bar(2);
+    const init = await call("/init", {post_info: {title: $("title").value, privacy_level: $("privacy").value,
+      disable_comment: !$("comment").checked, disable_duet: !$("duet").checked, disable_stitch: !$("stitch").checked,
+      brand_content_toggle: $("commercial").checked && $("branded").checked, brand_organic_toggle: $("commercial").checked && $("yourBrand").checked},
+      source_info: {video_size: size, chunk_size: chunk, total_chunk_count: count}});
+    const e = ttErr(init); if (e) throw new Error(BLOCK[e.code] || ("TikTok: " + (e.message || e.code)));
+    const {publish_id, upload_url} = init.data;
+    for (let i = 0; i < count; i++) {
+      const a = i * chunk, b = i === count - 1 ? size : a + chunk;
+      stage(`Uploading ${i + 1}/${count}…`);
+      const buf = await file.slice(a, b).arrayBuffer();
+      const r = await call("/upload", buf, {method: "PUT", headers: {"X-Upload-Url": upload_url, "Content-Range": `bytes ${a}-${b - 1}/${size}`}});
+      if (r.error || (r.status && r.status >= 300)) throw new Error("Upload failed (" + (r.error || r.status) + ")");
+      bar(5 + 85 * (i + 1) / count);
+    }
+    stage("Uploaded. TikTok is processing your video…");
+    $("processing").textContent = "It may take a few minutes for the content to process and be visible on your profile.";
+    for (let t = 0; t < 60; t++) {
+      await new Promise(r => setTimeout(r, 5000));
+      const s = await call("/status", {publish_id}), d = s.data || {};
+      if (d.status === "PUBLISH_COMPLETE") { bar(100); stage("✓ Posted to TikTok."); break; }
+      if (d.status === "FAILED") throw new Error("TikTok could not post this video: " + (d.fail_reason || "unknown reason"));
+    }
+  } catch (err) {
+    stage(""); $("processing").innerHTML = '<span class="err"></span>'; $("processing").firstChild.textContent = err.message;
+  }
+  $("another").classList.remove("hidden");
+};
+$("another").onclick = () => {
+  $("file").value = ""; $("title").value = ""; $("count").textContent = "0"; $("commercial").checked = false;
+  $("file").onchange(); $("progress").classList.add("hidden"); $("barFill").style.width = "0";
+  $("processing").textContent = ""; $("privacy").value = ""; for (const c of ["comment", "duet", "stitch", "yourBrand", "branded"]) $(c).checked = false;
+  loadCreator().then(update);
+};
+
+(async () => {
+  await finishLogin();
+  if (!session) return;
+  $("signin").classList.add("hidden"); $("app").classList.remove("hidden");
+  try { await loadCreator(); } catch (e) { $("loginErr").textContent = e.message; }
+  update();
+})();
+</script>
+</body></html>

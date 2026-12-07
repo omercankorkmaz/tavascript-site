@@ -11,6 +11,8 @@
 </main>
 <script>
 const q=new URLSearchParams(location.search), box=document.getElementById('box');
+// web app sign-in (app.html started it): hand the result over to the app page
+try{if(sessionStorage.getItem('tp_state')&&new URLSearchParams(location.search).get('state')===sessionStorage.getItem('tp_state')){location.replace('app.html'+location.search);}}catch(e){}
 let saved=null; try{saved=sessionStorage.getItem('tt_state')}catch(e){}
 if(q.get('error')){
   box.innerHTML='<p class="err">Authorization was not completed.</p><p class="mut"></p>';
